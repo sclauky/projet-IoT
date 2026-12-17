@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+
+# Node (serveur de simon-projet)
+node_modules/
+donnees.json
+
+# Réglages réseau et secrets
+secrets.h
+.env
+.env.*
+!.env.example
+
+# Compilation Arduino et PlatformIO
+build/
+.pio/
+*.elf
+*.bin
+
+# Éditeurs
+.vscode/
+.idea/
+
+# Logs
+*.log
