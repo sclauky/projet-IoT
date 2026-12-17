@@ -1,4 +1,4 @@
 # projet-IoT
 ### Schéma Cablage
 
-<img width="17984" height="12827" alt="Group 30" src="https://github.com/user-attachments/assets/37d48118-5d22-41bc-99e7-6099b89fed69" />
+<img width="23524" height="14724" alt="Group 31" src="https://github.com/user-attachments/assets/e3ee0f0f-f8c7-4b86-a1e1-a36beb6526f1" />
