@@ -10,7 +10,7 @@
 
 constexpr uint8_t  LEDS[4]    = {23, 22, 21, 19};   // rouge, verte, bleue, jaune
 constexpr uint8_t  BOUTONS[4] = {32, 33, 25, 26};   // meme ordre que les LEDs
-constexpr uint8_t  PIN_BUZZER = 27;
+constexpr uint8_t  PIN_BUZZER = 1;
 const char*        NOMS[4]    = {"rouge", "vert", "bleu", "jaune"};
 
 constexpr uint16_t NOTES[4]    = {262, 330, 392, 523};   // une note par bouton

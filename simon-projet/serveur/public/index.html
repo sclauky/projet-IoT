@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simon</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --fond: #12141a; --carte: #1c1f28; --texte: #e8eaf0; --discret: #8b90a0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px 48px; font-family: system-ui, sans-serif;
+         background: var(--fond); color: var(--texte);
+         display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  h1 { margin: 0; font-size: 1.1rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+
+  .liens { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; font-size: .85rem; }
+  .lien { display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--carte); }
+  .lien i { width: 9px; height: 9px; border-radius: 50%; background: #ef4444; }
+  .lien.ok i { background: #22c55e; }
+
+  #etat { font-size: 1rem; min-height: 1.4em; text-align: center; }
+
+  .pad { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: min(380px, 100%); }
+  .pad button { --c: #888; aspect-ratio: 1.5; border: 0; border-radius: 18px; cursor: pointer;
+                background: color-mix(in srgb, var(--c) 26%, var(--fond));
+                transition: background .05s, box-shadow .05s;
+                touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .pad button.on { background: var(--c); box-shadow: 0 0 30px color-mix(in srgb, var(--c) 65%, transparent); }
+  .pad button:focus-visible { outline: 2px solid var(--texte); outline-offset: 3px; }
+
+  .scores { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .carte { background: var(--carte); border-radius: 12px; padding: 14px 22px; min-width: 100px; text-align: center; }
+  .carte b { display: block; font-size: 2.4rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .carte span { font-size: .8rem; color: var(--discret); }
+
+  .actions { display: flex; gap: 10px; }
+  .actions button { font: inherit; padding: 10px 22px; border: 0; border-radius: 8px; cursor: pointer;
+                    background: #3b82f6; color: #fff; }
+  .actions button.sec { background: #272b36; color: #c8ccd8; }
+  .actions button:disabled { opacity: .35; cursor: default; }
+
+  h2 { margin: 8px 0 0; font-size: .8rem; font-weight: 500; color: var(--discret);
+       text-transform: uppercase; letter-spacing: .06em; }
+  ol { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap;
+       justify-content: center; max-width: 380px; }
+  ol li { background: var(--carte); border-radius: 6px; padding: 4px 12px; font-variant-numeric: tabular-nums; }
+  ol li.vide { background: none; color: var(--discret); }
+  .aide { font-size: .8rem; color: var(--discret); }
+</style>
+</head>
+<body>
+  <h1>Simon</h1>
+
+  <div class="liens">
+    <div class="lien" id="lienServeur"><i></i><span>Serveur</span></div>
+    <div class="lien" id="lienObjet"><i></i><span>Objet hors ligne</span></div>
+  </div>
+
+  <div id="etat">Connexion…</div>
+
+  <div class="pad" id="pad">
+    <button style="--c:#ef4444" data-b="0" aria-label="Rouge (touche 1)"></button>
+    <button style="--c:#22c55e" data-b="1" aria-label="Vert (touche 2)"></button>
+    <button style="--c:#3b82f6" data-b="2" aria-label="Bleu (touche 3)"></button>
+    <button style="--c:#eab308" data-b="3" aria-label="Jaune (touche 4)"></button>
+  </div>
+  <div class="aide">Clique ou touches 1 à 4 : appui à distance (LED + son sur l'objet)</div>
+
+  <div class="scores">
+    <div class="carte"><b id="score">0</b><span>Score</span></div>
+    <div class="carte"><b id="best">0</b><span>Meilleur</span></div>
+    <div class="carte"><b id="manche">0</b><span>Séquence</span></div>
+  </div>
+
+  <div class="actions">
+    <button id="lancer">Lancer une partie</button>
+    <button id="reset" class="sec">Remettre à zéro</button>
+  </div>
+
+  <h2>Dernières parties</h2>
+  <ol id="histo"></ol>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const boutons = [...document.querySelectorAll('#pad button')];
+const LIBELLES = {
+  attente: "En attente : lance une partie ou appuie sur un bouton de l'objet",
+  montre: 'Regarde la séquence…',
+  saisie: 'À toi de jouer',
+  manche_gagnee: 'Bien joué !',
+  perdu: 'Perdu',
+};
+
+let ws = null;
+let delai = 500;
+let animErreur = null;
+
+function envoyer(msg) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
+}
+
+function connecter() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/web');
+  ws.onopen = () => {
+    delai = 500;
+    $('lienServeur').classList.add('ok');
+  };
+  ws.onmessage = (e) => {
+    let m;
+    try { m = JSON.parse(e.data); } catch { return; }
+    if (m.type === 'etat') majEtat(m);
+    else if (m.type === 'led') boutons[m.b]?.classList.toggle('on', m.on);
+    else if (m.type === 'erreur') clignoterErreur();
+  };
+  ws.onclose = () => {
+    $('lienServeur').classList.remove('ok');
+    $('lienObjet').classList.remove('ok');
+    $('etat').textContent = 'Serveur injoignable… nouvelle tentative';
+    setTimeout(connecter, delai);
+    delai = Math.min(delai * 2, 5000);
+  };
+}
+
+function majEtat(m) {
+  $('score').textContent = m.score;
+  $('best').textContent = m.meilleur;
+  $('manche').textContent = m.manche;
+  $('etat').textContent = LIBELLES[m.etat] || m.etat;
+  $('lancer').disabled = m.etat !== 'attente';
+  $('histo').innerHTML = m.historique.slice().reverse().map((s) => '<li>' + s + '</li>').join('')
+    || '<li class="vide">Aucune partie</li>';
+
+  const o = m.objet || { connecte: false };
+  $('lienObjet').classList.toggle('ok', !!o.connecte);
+  $('lienObjet').querySelector('span').textContent = o.connecte
+    ? 'Objet connecté · ' + o.nom + (o.ip ? ' · ' + o.ip : '')
+    : 'Objet hors ligne';
+}
+
+// Même clignotement que sur l'objet : 3 fois toutes les LEDs
+function clignoterErreur() {
+  clearInterval(animErreur);
+  let n = 0;
+  animErreur = setInterval(() => {
+    const on = n % 2 === 0;
+    boutons.forEach((b) => b.classList.toggle('on', on));
+    if (++n >= 6) { clearInterval(animErreur); boutons.forEach((b) => b.classList.remove('on')); }
+  }, 250);
+}
+
+// Boutons virtuels
+boutons.forEach((btn) => {
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    envoyer({ type: 'appui', b: Number(btn.dataset.b) });
+  });
+});
+document.addEventListener('keydown', (e) => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (['1', '2', '3', '4'].includes(e.key)) envoyer({ type: 'appui', b: Number(e.key) - 1 });
+});
+
+$('lancer').onclick = () => envoyer({ type: 'lancer' });
+$('reset').onclick = () => {
+  if (confirm("Effacer le meilleur score et l'historique ?")) envoyer({ type: 'reset' });
+};
+
+connecter();
+</script>
+</body>
+</html>
